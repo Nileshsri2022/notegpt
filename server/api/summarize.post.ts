@@ -1,3 +1,5 @@
+import { cacheGet, cacheSet } from '../utils/cache'
+
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
   const body = await readBody(event)
@@ -7,6 +9,10 @@ export default defineEventHandler(async (event) => {
   if (!content) {
     throw createError({ statusCode: 400, message: 'content is required' })
   }
+
+  const cacheKey = `sum:${type}:${content.slice(0, 100)}:${content.length}`
+  const cached = cacheGet(cacheKey)
+  if (cached) return { summary: cached }
 
   if (!config.openrouterApiKey) {
     throw createError({ statusCode: 500, message: 'OPENROUTER_API_KEY not configured' })
@@ -39,9 +45,9 @@ Be concise but thorough.`
       },
     })
 
-    return {
-      summary: response.choices?.[0]?.message?.content || 'Failed to generate summary',
-    }
+    const summary = response.choices?.[0]?.message?.content || 'Failed to generate summary'
+    cacheSet(cacheKey, summary)
+    return { summary }
   } catch (error: any) {
     throw createError({
       statusCode: error.statusCode || 500,
