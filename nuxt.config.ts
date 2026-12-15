@@ -34,6 +34,8 @@ export default defineNuxtConfig({
     stripeSecretKey: '',
     stripeWebhookSecret: '',
     supabaseServiceRoleKey: '',
+    ytServiceUrl: '',
+    ytServiceToken: '',
     public: {
       appName: 'NoteGPT',
       stripePublishableKey: '',
