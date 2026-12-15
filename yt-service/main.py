@@ -44,15 +44,18 @@ def _format_duration(seconds):
 def _pick_track(info):
     """Return a subtitle track and its language, preferring manual english then auto."""
     # subtitles = manual, automatic_captions = auto-generated. Prefer manual english, fall back to auto.
+    # Skip 'live_chat' — it's not a real caption track.
     for key in ("subtitles", "automatic_captions"):
         subs = info.get(key) or {}
+        # Note: keys may include 'live_chat' or 'live_chat_surrogate' — skip them
+        real = {k: v for k, v in subs.items() if "live_chat" not in k}
         for lang in PREFERRED_LANGS:
-            if lang in subs:
-                return subs[lang], lang
-        # any first language track
-        if subs:
-            first_lang = next(iter(subs))
-            return subs[first_lang], first_lang
+            if lang in real:
+                return real[lang], lang
+        # any first real language track
+        if real:
+            first_lang = next(iter(real))
+            return real[first_lang], first_lang
     return None, None
 
 
