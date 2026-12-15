@@ -1,8 +1,11 @@
 import type { Tables } from '~/types/database.types'
+import { canUseQuota } from '~/domain/quota'
+import { useProfileRepo } from '~/data/profileRepo'
 
 export const useProfile = () => {
   const supabase = useSupabaseClient()
   const user = useSupabaseUser()
+  const { fetchProfile: repoFetch, consumeQuota: repoConsume } = useProfileRepo()
   const profile = useState<Tables<'profiles'> | null>('profile', () => null)
 
   const fetchProfile = async () => {
@@ -10,29 +13,16 @@ export const useProfile = () => {
       profile.value = null
       return
     }
-
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.value.id)
-      .single()
-
-    if (!error && data) {
-      profile.value = data
-    }
+    profile.value = await repoFetch(user.value.id)
   }
 
-  const hasQuota = computed(() => {
-    if (!profile.value) return false
-    if (profile.value.plan === 'unlimited') return true
-    return profile.value.basic_quotas_used < profile.value.basic_quotas_limit
-  })
+  const hasQuota = computed(() =>
+    profile.value ? canUseQuota(profile.value.plan, profile.value.basic_quotas_used, profile.value.basic_quotas_limit) : false
+  )
 
-  const hasPremiumQuota = computed(() => {
-    if (!profile.value) return false
-    if (profile.value.plan === 'unlimited') return true
-    return profile.value.premium_credits_used < profile.value.premium_credits_limit
-  })
+  const hasPremiumQuota = computed(() =>
+    profile.value ? canUseQuota(profile.value.plan, profile.value.premium_credits_used, profile.value.premium_credits_limit) : false
+  )
 
   const remainingQuota = computed(() => {
     if (!profile.value) return 0
@@ -53,38 +43,10 @@ export const useProfile = () => {
   const consumeQuota = async (tool: string, isPremium = false): Promise<boolean> => {
     if (!user.value || !profile.value) return false
 
-    // Check if quota is available
-    if (isPremium) {
-      if (profile.value.plan !== 'unlimited' && profile.value.premium_credits_used >= profile.value.premium_credits_limit) {
-        return false
-      }
-    } else {
-      if (profile.value.plan !== 'unlimited' && profile.value.basic_quotas_used >= profile.value.basic_quotas_limit) {
-        return false
-      }
-    }
+    if (!hasQuota.value && !isPremium) return false
+    if (!hasPremiumQuota.value && isPremium) return false
 
-    // Log usage
-    await supabase.from('usage_logs').insert({
-      user_id: user.value.id,
-      tool,
-      is_premium: isPremium,
-    })
-
-    // Increment usage counter
-    if (isPremium) {
-      await supabase
-        .from('profiles')
-        .update({ premium_credits_used: profile.value.premium_credits_used + 1 })
-        .eq('id', user.value.id)
-    } else {
-      await supabase
-        .from('profiles')
-        .update({ basic_quotas_used: profile.value.basic_quotas_used + 1 })
-        .eq('id', user.value.id)
-    }
-
-    // Refresh profile to get updated counts
+    await repoConsume(user.value.id, tool, isPremium)
     await fetchProfile()
     return true
   }

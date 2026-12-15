@@ -62,6 +62,7 @@
 
 <script setup lang="ts">
 const supabase = useSupabaseClient()
+const user = useSupabaseUser()
 const router = useRouter()
 
 const email = ref('')
@@ -69,6 +70,13 @@ const password = ref('')
 const errorMsg = ref('')
 const loadingGoogle = ref(false)
 const loadingEmail = ref(false)
+
+// If user is already logged in, redirect to dashboard
+watch(user, (newUser) => {
+  if (newUser) {
+    router.push('/dashboard')
+  }
+}, { immediate: true })
 
 const signInWithGoogle = async () => {
   loadingGoogle.value = true
@@ -98,8 +106,6 @@ const signInWithEmail = async () => {
   })
   if (error) {
     errorMsg.value = error.message
-  } else {
-    router.push('/dashboard')
   }
   loadingEmail.value = false
 }
